@@ -631,6 +631,10 @@
 
     <div class="panel" id="cmpPanel" style="display:none;">
       <div class="panel-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h4.5a1.5 1.5 0 0 1 0 3H10a1.5 1.5 0 0 0 0 3h4.5"/></svg>CMP — Custo por Tonelada <span class="tag" id="cmpTag"></span></div>
+      <div class="view-toggle" id="cmpBaseToggle" style="margin-bottom:12px;">
+        <button data-base="budget" class="active" type="button">CMP com base no Budget</button>
+        <button data-base="trend" type="button">CMP com base no Trend</button>
+      </div>
       <div class="kpi-row" id="cmpKpiRow"></div>
     </div>
 
@@ -1575,6 +1579,7 @@ let DATA = DATA_DEFAULT;
 let viewIdx = 0;       // índice dentro de getViews()
 let monthIdx = 0;
 let view = "mensal";   // 'mensal' | 'ciclo'
+let cmpBase = "budget"; // 'budget' | 'trend' -- qual meta de produção usar como base do CMP meta
 
 const STORAGE_KEY = "painelOrcadoRealizado_data_v1";
 const STORAGE_META_KEY = "painelOrcadoRealizado_meta_v1";
@@ -2337,7 +2342,9 @@ function render() {
   // n\u00e3o d\u00e1 pra somar CMP mensal direto, \u00e9 uma raz\u00e3o (R$/t), n\u00e3o um valor absoluto
   const cmpPanel = document.getElementById("cmpPanel");
   if (DATA.cmp) {
-    const cmpMeta = view==="mensal" ? cmpMonthValue(DATA.cmp.meta, currentMonth.label) : cmpAccumulated(DATA.cmp.meta, months, tendencia.idxAtual);
+    const cmpBaseLabel = cmpBase === "trend" ? "Trend" : "Budget";
+    const cmpBaseBlock = DATA.cmp[cmpBase];
+    const cmpMeta = view==="mensal" ? cmpMonthValue(cmpBaseBlock, currentMonth.label) : cmpAccumulated(cmpBaseBlock, months, tendencia.idxAtual);
     const cmpReal = view==="mensal" ? cmpMonthValue(DATA.cmp.realizado, currentMonth.label) : cmpAccumulated(DATA.cmp.realizado, months, tendencia.idxAtual);
     cmpPanel.style.display = "";
     document.getElementById("cmpTag").textContent = view==="mensal" ? currentMonth.label : `acumulado at\u00e9 ${tendencia.mesLabel}`;
@@ -2346,9 +2353,9 @@ function render() {
     const corVar = variacao === null ? "#221610" : (variacao > 0 ? COLOR_SALDO_NEG : COLOR_SALDO_POS);
     document.getElementById("cmpKpiRow").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-label" style="color:${COLOR_ORCADO}">Meta CMP</div>
+        <div class="kpi-label" style="color:${COLOR_ORCADO}">${cmpBaseLabel} CMP</div>
         <div class="kpi-value">${fmtCmp(cmpMeta && cmpMeta.cmp)}</div>
-        <div class="kpi-sub">${cmpMeta ? `${fmtTon(cmpMeta.producao)} \u00b7 ${fmtBRL(cmpMeta.custo)}` : "sem meta lan\u00e7ada neste per\u00edodo"}</div>
+        <div class="kpi-sub">${cmpMeta ? `${fmtTon(cmpMeta.producao)} \u00b7 ${fmtBRL(cmpMeta.custo)}` : `sem ${cmpBaseLabel.toLowerCase()} lan\u00e7ado neste per\u00edodo`}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label" style="color:${COLOR_REALIZADO}">Realizado CMP</div>
@@ -2356,9 +2363,9 @@ function render() {
         <div class="kpi-sub">${cmpReal ? `${fmtTon(cmpReal.producao)} \u00b7 ${fmtBRL(cmpReal.custo)}` : "sem realizado lan\u00e7ado neste per\u00edodo"}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label" style="color:${corVar}">Varia\u00e7\u00e3o vs. meta</div>
+        <div class="kpi-label" style="color:${corVar}">Varia\u00e7\u00e3o vs. ${cmpBaseLabel.toLowerCase()}</div>
         <div class="kpi-value" style="color:${corVar}">${variacao === null ? "\u2014" : `${variacao>0?"+":""}${fmtCmp(variacao)}`}</div>
-        <div class="kpi-sub">${variacaoPct === null ? "sem dado suficiente pra comparar" : `${variacaoPct>0?"+":""}${fmtPct(variacaoPct)} vs. meta`}</div>
+        <div class="kpi-sub">${variacaoPct === null ? "sem dado suficiente pra comparar" : `${variacaoPct>0?"+":""}${fmtPct(variacaoPct)} vs. ${cmpBaseLabel.toLowerCase()}`}</div>
       </div>
     `;
   } else {
@@ -2574,23 +2581,28 @@ function parseSheetRows(rows) {
   return { groups, consolidated: { ciclo: consCiclo, months: consMonths } };
 }
 
-/* ============ Parser da aba CMP (Meta x Realizado de custo por tonelada) ============
-   Layout da aba (ver planilha "Controle de or\u00e7ado x realizado"): dois blocos empilhados, um de
-   Meta/Projetado e outro de Realizado, cada um com um par de colunas por m\u00eas (r\u00f3tulo + valor).
-   Em cada bloco mensal: t\u00edtulo "CMP <M\u00caS> PROJETADO/REALIZADO" na linha r, Produ\u00e7\u00e3o em r+1,
+/* ============ Parser da aba CMP (Budget x Trend x Realizado de custo por tonelada) ============
+   Layout da aba (ver planilha "Controle de or\u00e7ado x realizado"): blocos empilhados, um de
+   Budget, um de Trend e um (ou dois, duplicado) de Realizado, cada um com um par de colunas por
+   m\u00eas (r\u00f3tulo + valor). Budget e Trend s\u00e3o duas bases de meta diferentes pro mesmo CMP --
+   Budget usa a produ\u00e7\u00e3o or\u00e7ada originalmente, Trend usa a produ\u00e7\u00e3o revisada/tend\u00eancia mais
+   recente -- o usu\u00e1rio decide no painel qual delas comparar contra o Realizado (ver cmpBase).
+   Em cada bloco mensal: t\u00edtulo "CMP <M\u00caS> BUDGET/TREND/REALIZADO" na linha r, Produ\u00e7\u00e3o em r+1,
    Custo Manuten\u00e7\u00e3o em r+2, e o CMP j\u00e1 calculado pela pr\u00f3pria planilha (=custo/produ\u00e7\u00e3o) em
    r+3 -- lido direto de l\u00e1 em vez de recalculado aqui, pra respeitar a f\u00f3rmula da planilha mesmo
    se um dia mudar. Varre a aba inteira por esse t\u00edtulo (em vez de fixar colunas), ent\u00e3o novos
-   meses adicionados mais pra direita entram sozinhos, sem precisar mexer no c\u00f3digo. */
+   meses adicionados mais pra direita entram sozinhos, sem precisar mexer no c\u00f3digo.
+   "PROJETADO" aceito como sin\u00f4nimo de BUDGET s\u00f3 por compatibilidade com planilhas antigas (nome
+   usado antes do usu\u00e1rio criar a vis\u00e3o Trend e renomear o bloco original pra Budget). */
 function parseCmpSheet(rows) {
   const MESES_CMP = {
     JANEIRO:"Jan", FEVEREIRO:"Fev", "MAR\u00c7O":"Mar", ABRIL:"Abr", MAIO:"Mai", JUNHO:"Jun",
     JULHO:"Jul", AGOSTO:"Ago", SETEMBRO:"Set", OUTUBRO:"Out", NOVEMBRO:"Nov", DEZEMBRO:"Dez",
   };
   const get = (r,c) => (rows[r] !== undefined && rows[r][c] !== undefined && rows[r][c] !== "") ? rows[r][c] : null;
-  const headerRe = /^CMP\s+(\S+)\s+(PROJETADO|REALIZADO)\s*$/;
+  const headerRe = /^CMP\s+(\S+)\s+(BUDGET|PROJETADO|TREND|REALIZADO)\s*$/;
 
-  function scan(tipo) {
+  function scan(tipos) {
     const out = {};
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r] || [];
@@ -2598,7 +2610,7 @@ function parseCmpSheet(rows) {
         const v = row[c];
         if (typeof v !== "string") continue;
         const m = headerRe.exec(v.trim().toUpperCase());
-        if (!m || m[2] !== tipo) continue;
+        if (!m || !tipos.includes(m[2])) continue;
         const mes = MESES_CMP[m[1]];
         if (!mes) continue;
         const valCol = c + 1;
@@ -2611,7 +2623,7 @@ function parseCmpSheet(rows) {
     return out;
   }
 
-  return { meta: scan("PROJETADO"), realizado: scan("REALIZADO") };
+  return { budget: scan(["BUDGET", "PROJETADO"]), trend: scan(["TREND"]), realizado: scan(["REALIZADO"]) };
 }
 
 // valor de um bloco (meta ou realizado) pro m\u00eas selecionado, pelo r\u00f3tulo "Out/2026" -> "Out"
@@ -4766,6 +4778,11 @@ document.getElementById("btnCiclo").addEventListener("click", ()=>{
   document.getElementById("btnMensal").classList.remove("active");
   render();
 });
+document.querySelectorAll("#cmpBaseToggle button").forEach(b => b.addEventListener("click", () => {
+  cmpBase = b.dataset.base;
+  document.querySelectorAll("#cmpBaseToggle button").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
 window.addEventListener("resize", render);
 
 /* ============ Indicadores de Programa\u00e7\u00e3o \u2014 parser e c\u00e1lculos ============ */
