@@ -2634,13 +2634,18 @@ function cmpMonthValue(cmpBlock, monthLabel) {
 }
 // acumulado do ciclo at\u00e9 um \u00edndice de m\u00eas (inclusive) -- CMP n\u00e3o \u00e9 som\u00e1vel direto (\u00e9 uma
 // raz\u00e3o R$/t), ent\u00e3o soma produ\u00e7\u00e3o e custo dos meses com dado e s\u00f3 ent\u00e3o divide (m\u00e9dia
-// ponderada pelo volume, n\u00e3o m\u00e9dia simples dos CMPs mensais)
+// ponderada pelo volume, n\u00e3o m\u00e9dia simples dos CMPs mensais).
+// s\u00f3 entra no acumulado o m\u00eas com dado FECHADO (produ\u00e7\u00e3o E custo lan\u00e7ados) -- o m\u00eas corrente
+// costuma j\u00e1 ter a produ\u00e7\u00e3o-meta preenchida (planejamento antecipado) mas ainda sem o custo
+// fechado, e entrar assim no acumulado inflava a produ\u00e7\u00e3o sem o custo correspondente, puxando
+// o CMP do ciclo pra baixo artificialmente -- por isso o corte real \u00e9 "at\u00e9 o \u00faltimo m\u00eas com os
+// dois valores lan\u00e7ados", n\u00e3o simplesmente "at\u00e9 o m\u00eas atual" (pedido do usu\u00e1rio, 2026-12-03)
 function cmpAccumulated(cmpBlock, months, uptoIdx) {
   if (!cmpBlock) return null;
   let custo = 0, producao = 0, found = false;
   for (let i = 0; i <= uptoIdx && i < months.length; i++) {
     const e = cmpBlock[String(months[i].label || "").split("/")[0]];
-    if (e) { custo += e.custo; producao += e.producao; found = true; }
+    if (e && e.producao > 0 && e.custo > 0) { custo += e.custo; producao += e.producao; found = true; }
   }
   if (!found || producao <= 0) return null;
   return { producao, custo, cmp: custo / producao };
