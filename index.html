@@ -2347,7 +2347,15 @@ function render() {
     const cmpMeta = view==="mensal" ? cmpMonthValue(cmpBaseBlock, currentMonth.label) : cmpAccumulated(cmpBaseBlock, months, tendencia.idxAtual);
     const cmpReal = view==="mensal" ? cmpMonthValue(DATA.cmp.realizado, currentMonth.label) : cmpAccumulated(DATA.cmp.realizado, months, tendencia.idxAtual);
     cmpPanel.style.display = "";
-    document.getElementById("cmpTag").textContent = view==="mensal" ? currentMonth.label : `acumulado at\u00e9 ${tendencia.mesLabel}`;
+    // no acumulado, a tag mostra o \u00faltimo m\u00eas realmente fechado (menor \u00edndice entre meta e
+    // realizado) -- n\u00e3o o m\u00eas calend\u00e1rio atual (tendencia.mesLabel), que pode estar \u00e0 frente
+    // do que entrou de fato na soma (ver cmpAccumulated)
+    let cmpTagLabel = currentMonth.label;
+    if (view !== "mensal") {
+      const idxs = [cmpMeta, cmpReal].filter(Boolean).map(v => v.lastIdx);
+      cmpTagLabel = idxs.length ? `acumulado at\u00e9 ${months[Math.min(...idxs)].label}` : `acumulado at\u00e9 ${tendencia.mesLabel}`;
+    }
+    document.getElementById("cmpTag").textContent = cmpTagLabel;
     const variacao = (cmpMeta && cmpReal) ? cmpReal.cmp - cmpMeta.cmp : null;
     const variacaoPct = (cmpMeta && cmpReal && cmpMeta.cmp) ? (variacao / cmpMeta.cmp) * 100 : null;
     const corVar = variacao === null ? "#221610" : (variacao > 0 ? COLOR_SALDO_NEG : COLOR_SALDO_POS);
@@ -2642,13 +2650,13 @@ function cmpMonthValue(cmpBlock, monthLabel) {
 // dois valores lan\u00e7ados", n\u00e3o simplesmente "at\u00e9 o m\u00eas atual" (pedido do usu\u00e1rio, 2026-12-03)
 function cmpAccumulated(cmpBlock, months, uptoIdx) {
   if (!cmpBlock) return null;
-  let custo = 0, producao = 0, found = false;
+  let custo = 0, producao = 0, found = false, lastIdx = -1;
   for (let i = 0; i <= uptoIdx && i < months.length; i++) {
     const e = cmpBlock[String(months[i].label || "").split("/")[0]];
-    if (e && e.producao > 0 && e.custo > 0) { custo += e.custo; producao += e.producao; found = true; }
+    if (e && e.producao > 0 && e.custo > 0) { custo += e.custo; producao += e.producao; found = true; lastIdx = i; }
   }
   if (!found || producao <= 0) return null;
-  return { producao, custo, cmp: custo / producao };
+  return { producao, custo, cmp: custo / producao, lastIdx };
 }
 
 /* ============ persist\u00eancia local ============ */
